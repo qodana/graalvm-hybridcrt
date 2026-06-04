@@ -25,17 +25,17 @@ jobs:
         id: pins
         shell: pwsh
         run: |
-          function rv($k) { uv run --with pyyaml scripts/read_versions.py $k }
-          $repo = rv 'baseImage.repo'; $tag = rv 'baseImage.tag'; $digest = rv 'baseImage.digest'
+          function pin($k) { uv run --with pyyaml scripts/read_versions.py $k }
+          $repo = pin 'baseImage.repo'; $tag = pin 'baseImage.tag'; $digest = pin 'baseImage.digest'
           if (-not $digest) {
             docker pull "${repo}:${tag}" | Out-Host
             $digest = (docker inspect --format '{{index .RepoDigests 0}}' "${repo}:${tag}") -replace '.*@', ''
           }
           "digest=$digest"  >> $env:GITHUB_OUTPUT
-          "msvc=$(rv 'msvc.toolset')" >> $env:GITHUB_OUTPUT
-          "mx=$(rv 'mx.ref')"   >> $env:GITHUB_OUTPUT
-          "lurl=$(rv 'labsjdk.url')"  >> $env:GITHUB_OUTPUT
-          "lsha=$(rv 'labsjdk.sha256')" >> $env:GITHUB_OUTPUT
+          "msvc=$(pin 'msvc.toolset')" >> $env:GITHUB_OUTPUT
+          "mx=$(pin 'mx.ref')"   >> $env:GITHUB_OUTPUT
+          "lurl=$(pin 'labsjdk.url')"  >> $env:GITHUB_OUTPUT
+          "lsha=$(pin 'labsjdk.sha256')" >> $env:GITHUB_OUTPUT
           "ctag=$(uv run --with pyyaml scripts/content_tag.py Dockerfile versions.yaml)" >> $env:GITHUB_OUTPUT
       - name: GHCR login
         shell: pwsh
