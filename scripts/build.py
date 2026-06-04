@@ -35,7 +35,13 @@ import msvc_env  # noqa: E402
 
 def run(cmd, env=None, cwd=None):
     print("+", " ".join(map(str, cmd)), flush=True)
-    subprocess.run(cmd, check=True, env=env, cwd=cwd)
+    # Resolve via the active PATH + PATHEXT so .cmd tools (mx, native-image.cmd) are found:
+    # CreateProcess only auto-appends .exe and cannot launch .cmd/.bat directly, so route
+    # those through cmd.exe. (git/javac are real .exe and run directly.)
+    exe = shutil.which(str(cmd[0]), path=(env or os.environ).get("PATH")) or str(cmd[0])
+    rest = [str(a) for a in cmd[1:]]
+    prefix = [os.environ.get("COMSPEC", "cmd.exe"), "/c"] if exe.lower().endswith((".cmd", ".bat")) else []
+    subprocess.run([*prefix, exe, *rest], check=True, env=env, cwd=cwd)
 
 
 def find_vcvars() -> str:
