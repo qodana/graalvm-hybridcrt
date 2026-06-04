@@ -2,7 +2,7 @@ From spike QD-14840: HybridCRT linker invocation for SubstrateVM on Windows.
 
 Switches the cl.exe/link.exe invocation from /MD (dynamic CRT, pulls vcruntime140.dll) to /MT
 (static CRT, no DLL dependency on vcruntime), while keeping UCRT dynamic via the ucrt.lib import
-lib (which loads ucrtbase.dll at runtime — ships with Windows 10 1803+ / Server 2016+).
+lib (which loads ucrtbase.dll at runtime -- ships with Windows 10 1803+ / Server 2016+).
 
 Per Microsoft's HybridCRT spec
 (https://github.com/microsoft/WindowsAppSDK/blob/main/docs/Coding-Guidelines/HybridCRT.md):
@@ -51,6 +51,6 @@ diff --git a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/ima
 +            // HybridCRT (QD-14840): strip the static UCRT pulled in by /MT; link UCRT dynamically.
 +            cmd.add("/NODEFAULTLIB:libucrt.lib");
 +            cmd.add("/defaultlib:ucrt.lib");
-
+ 
              /* Use page size alignment to support memory mapping of the image heap. */
              cmd.add("/FILEALIGN:4096");

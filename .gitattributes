@@ -1,0 +1,3 @@
+# Patches must apply verbatim: never convert EOLs or strip whitespace on checkout.
+# (A blank diff context line is a single space; CRLF/whitespace munging corrupts it.)
+*.patch -text
