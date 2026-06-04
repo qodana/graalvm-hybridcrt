@@ -57,7 +57,12 @@ def main() -> int:
 
     # 1) MSVC env + toolset validation
     env = {**os.environ, **msvc_env.vcvars_env(find_vcvars())}
-    banner = subprocess.run(["cl"], env=env, capture_output=True, text=True).stderr
+    # On Windows, subprocess resolves the executable name via the *parent* PATH, not env["PATH"].
+    # cl.exe lives only on the vcvars-augmented PATH, so resolve it to a full path explicitly.
+    cl = shutil.which("cl", path=env.get("PATH"))
+    if not cl:
+        sys.exit("cl.exe not found on the vcvars PATH")
+    banner = subprocess.run([cl], env=env, capture_output=True, text=True).stderr
     pinned = (v.get("msvc") or {}).get("toolset") or ""
     installed = msvc_env.cl_banner_to_toolset(banner)
     if pinned and not msvc_env.toolset_matches(pinned, banner):
