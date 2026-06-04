@@ -22,12 +22,13 @@ RUN uv python install 3.12; `
     [Environment]::SetEnvironmentVariable('MX_PYTHON', (uv python find 3.12), 'Machine'); `
     [Environment]::SetEnvironmentVariable('PYTHONIOENCODING', 'utf-8', 'Machine')
 
-# MSVC Build Tools — pinned toolset minor if provided (else latest VC tools) + one Windows SDK.
+# MSVC Build Tools: latest VC tools + one Windows SDK. The toolset is recorded in versions.yaml and
+# VALIDATED by build.py (installed _MSC_FULL_VER must equal msvc.toolset), not installer-pinned:
+# there is no stable per-toolset component id, and the GHCR-cached image freezes the toolset anyway.
 ARG MSVC_TOOLSET=""
 RUN $a = @('--quiet','--wait','--norestart','--nocache', `
       '--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64', `
       '--add','Microsoft.VisualStudio.Component.Windows11SDK.22621'); `
-    if ($env:MSVC_TOOLSET) { $m = ($env:MSVC_TOOLSET -split '\.')[0..1] -join '.'; $a += @('--add', ('Microsoft.VisualStudio.Component.VC.' + $m + '.x86.x64')) }; `
     Invoke-WebRequest https://aka.ms/vs/17/release/vs_buildtools.exe -OutFile C:\vs.exe; `
     $p = Start-Process C:\vs.exe -Wait -PassThru -ArgumentList $a; `
     if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('vs_buildtools exit ' + $p.ExitCode) }; `

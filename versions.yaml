@@ -11,10 +11,10 @@ labsjdk:
 mx:
   ref: "cf215dfd24f26a31cea19416599c041ce6d664ff"   # manual pin, re-set with graal (mx has no clean release tags)
 msvc:
-  toolset: ""                   # PROBE-RESOLVED on the windows-2022 runner (build-out T6a); CI validates _MSC_FULL_VER == this
+  toolset: "14.44.35227"        # probed on windows-2022; build.py validates installed _MSC_FULL_VER == this
 baseImage:
   repo: "mcr.microsoft.com/dotnet/framework/runtime"
   tag: "4.8.1-windowsservercore-ltsc2022"
-  digest: ""                    # PROBE-RESOLVED (must be <= windows-2022 host UBR)
+  digest: "sha256:1086b6e138be9005aebc251615c7f876da5b4863a4cf684bd1fc56cc9a952047"   # ltsc2022; <= windows-2022 host UBR
 nativeBuildTools:
   version: "0.10.6"             # parity with qodana-kotlin-cli's NBT plugin (consumer-side; informational here)
