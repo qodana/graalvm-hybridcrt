@@ -1,0 +1,105 @@
+name: release
+on:
+  push:
+    branches: [main]
+    paths: [versions.yaml, "patches/**", Dockerfile, "scripts/**"]
+  workflow_dispatch:
+concurrency:
+  group: release
+  cancel-in-progress: false
+permissions:
+  contents: write
+  packages: write
+jobs:
+  release:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        shell: pwsh
+        run: |
+          irm https://astral.sh/uv/install.ps1 | iex
+          "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Read pins
+        id: pins
+        shell: pwsh
+        run: |
+          function rv($k) { uv run --with pyyaml scripts/read_versions.py $k }
+          $repo = rv 'baseImage.repo'; $tag = rv 'baseImage.tag'; $digest = rv 'baseImage.digest'
+          if (-not $digest) {
+            docker pull "${repo}:${tag}" | Out-Host
+            $digest = (docker inspect --format '{{index .RepoDigests 0}}' "${repo}:${tag}") -replace '.*@', ''
+          }
+          "digest=$digest"  >> $env:GITHUB_OUTPUT
+          "msvc=$(rv 'msvc.toolset')" >> $env:GITHUB_OUTPUT
+          "mx=$(rv 'mx.ref')"   >> $env:GITHUB_OUTPUT
+          "lurl=$(rv 'labsjdk.url')"  >> $env:GITHUB_OUTPUT
+          "lsha=$(rv 'labsjdk.sha256')" >> $env:GITHUB_OUTPUT
+          "ctag=$(uv run --with pyyaml scripts/content_tag.py Dockerfile versions.yaml)" >> $env:GITHUB_OUTPUT
+      - name: GHCR login
+        shell: pwsh
+        run: $env:GH_TOKEN | docker login ghcr.io -u $env:GH_ACTOR --password-stdin
+        env: { GH_TOKEN: "${{ github.token }}", GH_ACTOR: "${{ github.actor }}" }
+      - name: Builder image (self-warming)
+        id: img
+        shell: pwsh
+        run: |
+          $img = "ghcr.io/qodana/graalvm-hybridcrt-builder:$($env:CTAG)"
+          docker pull $img 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            docker build --isolation=process -m 4GB `
+              --build-arg BASE_DIGEST=$env:DIGEST --build-arg MSVC_TOOLSET=$env:MSVC `
+              --build-arg MX_REF=$env:MX --build-arg LABSJDK_URL=$env:LURL --build-arg LABSJDK_SHA256=$env:LSHA `
+              -t $img . ; if ($LASTEXITCODE -ne 0) { throw "docker build failed" }
+            docker push $img
+          }
+          "img=$img" >> $env:GITHUB_OUTPUT
+        env:
+          CTAG: "${{ steps.pins.outputs.ctag }}"
+          DIGEST: "${{ steps.pins.outputs.digest }}"
+          MSVC: "${{ steps.pins.outputs.msvc }}"
+          MX: "${{ steps.pins.outputs.mx }}"
+          LURL: "${{ steps.pins.outputs.lurl }}"
+          LSHA: "${{ steps.pins.outputs.lsha }}"
+      - name: Build + verify
+        shell: pwsh
+        run: docker run --rm --isolation=process -v "${{ github.workspace }}:C:\src" "${{ steps.img.outputs.img }}" uv run C:\src\scripts\build.py
+      - name: Compute version (graal > rev)
+        id: ver
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $graal = uv run --with pyyaml scripts/read_versions.py 'graal.version'
+          $msvc  = uv run --with pyyaml scripts/read_versions.py 'msvc.toolset'
+          $prefix = "v$graal-msvc.$msvc"
+          $max = 0
+          foreach ($t in @(gh release list --limit 1000 --json tagName --jq '.[].tagName')) {
+            if ($t -match ('^' + [regex]::Escape("$prefix.") + '(\d+)$') -and [int]$Matches[1] -gt $max) { $max = [int]$Matches[1] }
+          }
+          $rev = $max + 1
+          $tag = (uv run --with pyyaml scripts/derive_version.py --versions versions.yaml --rev $rev).Trim()
+          "tag=$tag" >> $env:GITHUB_OUTPUT
+          "msvc=$msvc" >> $env:GITHUB_OUTPUT
+      - name: MANIFEST + publish
+        shell: pwsh
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          $m = @(
+            "tag=$($env:VER_TAG)",
+            "graal_tag=$(uv run --with pyyaml scripts/read_versions.py 'graal.tag')",
+            "graal_sha=$(uv run --with pyyaml scripts/read_versions.py 'graal.sha')",
+            "labsjdk=$(uv run --with pyyaml scripts/read_versions.py 'labsjdk.tag')",
+            "mx_ref=$(uv run --with pyyaml scripts/read_versions.py 'mx.ref')",
+            "msvc_toolset=$($env:VER_MSVC)",
+            "base_image_digest=$(uv run --with pyyaml scripts/read_versions.py 'baseImage.digest')",
+            "patch_sha256=$((Get-FileHash patches/graal-hybridcrt.patch -Algorithm SHA256).Hash)"
+          )
+          $m | Out-File MANIFEST.txt -Encoding utf8
+          $asset = "build/graalvm-hybridcrt-$($env:VER_TAG)-windows-amd64.zip"
+          Move-Item build/graalvm-hybridcrt.zip $asset
+          (Get-FileHash $asset -Algorithm SHA256).Hash | Out-File build/SHA256.txt -Encoding utf8
+          gh release create "$env:VER_TAG" --title "$env:VER_TAG | MSVC $env:VER_MSVC" --notes-file MANIFEST.txt --latest $asset MANIFEST.txt build/SHA256.txt
+        env:
+          VER_TAG: "${{ steps.ver.outputs.tag }}"
+          VER_MSVC: "${{ steps.ver.outputs.msvc }}"

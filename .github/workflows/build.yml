@@ -1,0 +1,73 @@
+name: build
+on:
+  pull_request:
+  workflow_dispatch:
+permissions:
+  contents: read
+  packages: write
+jobs:
+  build:
+    runs-on: windows-2022
+    timeout-minutes: 180
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install uv
+        shell: pwsh
+        run: |
+          irm https://astral.sh/uv/install.ps1 | iex
+          "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Preflight + read pins
+        id: pins
+        shell: pwsh
+        run: |
+          "free C: GB: $([math]::Round((Get-PSDrive C).Free/1GB,1))"
+          $v = Get-ItemProperty 'HKLM:\SOFTWARE\Microsoft\Windows NT\CurrentVersion'
+          "host UBR: $($v.CurrentBuildNumber).$($v.UBR)"
+          "RAM GB: $([math]::Round((Get-CimInstance Win32_ComputerSystem).TotalPhysicalMemory/1GB,1))"
+          function rv($k) { uv run --with pyyaml scripts/read_versions.py $k }
+          $repo = rv 'baseImage.repo'; $tag = rv 'baseImage.tag'; $digest = rv 'baseImage.digest'
+          if (-not $digest) {
+            docker pull "${repo}:${tag}" | Out-Host
+            $digest = (docker inspect --format '{{index .RepoDigests 0}}' "${repo}:${tag}") -replace '.*@', ''
+            "NOTE: resolved base digest = $digest  (pin this into versions.yaml)"
+          }
+          "digest=$digest"                                              >> $env:GITHUB_OUTPUT
+          "msvc=$(rv 'msvc.toolset')"                                   >> $env:GITHUB_OUTPUT
+          "mx=$(rv 'mx.ref')"                                           >> $env:GITHUB_OUTPUT
+          "lurl=$(rv 'labsjdk.url')"                                    >> $env:GITHUB_OUTPUT
+          "lsha=$(rv 'labsjdk.sha256')"                                 >> $env:GITHUB_OUTPUT
+          "ctag=$(uv run --with pyyaml scripts/content_tag.py Dockerfile versions.yaml)" >> $env:GITHUB_OUTPUT
+      - name: GHCR login
+        shell: pwsh
+        run: $env:GH_TOKEN | docker login ghcr.io -u $env:GH_ACTOR --password-stdin
+        env: { GH_TOKEN: "${{ github.token }}", GH_ACTOR: "${{ github.actor }}" }
+      - name: Builder image (self-warming pull-or-build)
+        id: img
+        shell: pwsh
+        run: |
+          $img = "ghcr.io/qodana/graalvm-hybridcrt-builder:$($env:CTAG)"
+          docker pull $img 2>$null
+          if ($LASTEXITCODE -ne 0) {
+            docker build --isolation=process -m 4GB `
+              --build-arg BASE_DIGEST=$env:DIGEST --build-arg MSVC_TOOLSET=$env:MSVC `
+              --build-arg MX_REF=$env:MX --build-arg LABSJDK_URL=$env:LURL --build-arg LABSJDK_SHA256=$env:LSHA `
+              -t $img .
+            if ($LASTEXITCODE -ne 0) { throw "docker build failed" }
+            docker push $img
+          }
+          "img=$img" >> $env:GITHUB_OUTPUT
+        env:
+          CTAG: "${{ steps.pins.outputs.ctag }}"
+          DIGEST: "${{ steps.pins.outputs.digest }}"
+          MSVC: "${{ steps.pins.outputs.msvc }}"
+          MX: "${{ steps.pins.outputs.mx }}"
+          LURL: "${{ steps.pins.outputs.lurl }}"
+          LSHA: "${{ steps.pins.outputs.lsha }}"
+      - name: Build + verify patched GraalVM
+        shell: pwsh
+        run: docker run --rm --isolation=process -v "${{ github.workspace }}:C:\src" "${{ steps.img.outputs.img }}" uv run C:\src\scripts\build.py
+      - uses: actions/upload-artifact@v4
+        with:
+          name: graalvm-hybridcrt
+          path: build/graalvm-hybridcrt.zip
+          if-no-files-found: error
