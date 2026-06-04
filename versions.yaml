@@ -1,0 +1,20 @@
+# The pinned inputs that fully define a HybridCRT GraalVM build. Renovate-tracked (see renovate.json5).
+# Dependent fields (graal.sha/version, labsjdk.url/sha256) are derived/maintained by scripts/sync_versions.py.
+graal:
+  tag: "graal-25.0.2"            # release tag tracked by Renovate (github-tags, regex ^graal-)
+  sha: "981ecb6e1be6bf4591a6dd24b48ea053221209f5"   # dereferenced commit of graal-25.0.2
+  version: "25.0.2"             # 3-component; = tag minus "graal-"
+labsjdk:
+  tag: "25.0.2+10-jvmci-b01"    # github release tag (github-releases on graalvm/labs-openjdk)
+  url: "https://github.com/graalvm/labs-openjdk/releases/download/25.0.2%2B10-jvmci-b01/labsjdk-ce-25.0.2%2B10-jvmci-b01-windows-amd64.tar.gz"
+  sha256: "bd94ea14ca6429644205de9b28249456bd2f3077f81093e795f914907d6e8c58"
+mx:
+  ref: "cf215dfd24f26a31cea19416599c041ce6d664ff"   # manual pin, re-set with graal (mx has no clean release tags)
+msvc:
+  toolset: ""                   # PROBE-RESOLVED on the windows-2022 runner (build-out T6a); CI validates _MSC_FULL_VER == this
+baseImage:
+  repo: "mcr.microsoft.com/dotnet/framework/runtime"
+  tag: "4.8.1-windowsservercore-ltsc2022"
+  digest: ""                    # PROBE-RESOLVED (must be <= windows-2022 host UBR)
+nativeBuildTools:
+  version: "0.10.6"             # parity with qodana-kotlin-cli's NBT plugin (consumer-side; informational here)
