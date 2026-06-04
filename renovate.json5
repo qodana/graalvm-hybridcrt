@@ -1,0 +1,51 @@
+{
+  $schema: "https://docs.renovatebot.com/renovate-schema.json",
+  extends: ["config:recommended"],
+  // versions.yaml is the single source of truth. Renovate tracks the upstream RELEASE TAGS only;
+  // sync_versions.py (postUpgradeTasks) regenerates the dependent pins (graal.sha/version,
+  // labsjdk.url/sha256) in the SAME PR so every bump is buildable by construction.
+  // - mx: MANUAL pin (no clean release tags; re-set alongside graal) — intentionally not tracked.
+  // - msvc.toolset: MANUAL pin, probe-resolved on the runner and CI-validated via _MSC_FULL_VER.
+  //   (A custom 'msvc' datasource over the VS channel manifest targeting VC.14.* components is a
+  //    follow-up once the toolset is pinned post-probe and the JSONata is validated live.)
+  // The JSONata manager only EXTRACTS deps (no regex inside it — JSONata string literals reject \d);
+  // per-dep `versioning` lives in packageRules below.
+  customManagers: [
+    {
+      customType: "jsonata",
+      fileFormat: "yaml",
+      managerFilePatterns: ["/^versions\\.yaml$/"],
+      matchStrings: [
+        "{ 'depName': 'oracle/graal', 'packageName': 'oracle/graal', 'currentValue': graal.tag, 'datasource': 'github-tags' }",
+        "{ 'depName': 'graalvm/labs-openjdk', 'packageName': 'graalvm/labs-openjdk', 'currentValue': labsjdk.tag, 'datasource': 'github-releases' }",
+        "{ 'depName': baseImage.repo, 'packageName': baseImage.repo, 'currentValue': baseImage.tag, 'currentDigest': baseImage.digest, 'datasource': 'docker' }",
+      ],
+    },
+  ],
+  packageRules: [
+    {
+      // GraalVM CE release tags: graal-X.Y.Z (the vm-ce-* scheme froze at 24.0.2; jdk-*/vm-ee-* excluded).
+      matchPackageNames: ["oracle/graal"],
+      versioning: "regex:^graal-(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)$",
+    },
+    {
+      // labsjdk-ce release tags: X.Y.Z+B-jvmci-bNN (the jvmci-25.1-bNN / 25+NN families are excluded).
+      matchPackageNames: ["graalvm/labs-openjdk"],
+      versioning: "regex:^(?<major>\\d+)\\.(?<minor>\\d+)\\.(?<patch>\\d+)\\+(?<build>\\d+)-jvmci-b(?<revision>\\d+)$",
+    },
+    {
+      // Base image: tracked, but human-gated. A digest newer than the windows-2022 runner's kernel
+      // UBR fails CI (process isolation requires host >= container); we intentionally lag the runner.
+      matchDatasources: ["docker"],
+      matchPackageNames: ["mcr.microsoft.com/dotnet/framework/runtime"],
+      dependencyDashboardApproval: true,
+    },
+  ],
+  // After a graal/labsjdk tag bump, regenerate the coupled pins so the PR builds.
+  // NOTE: the Renovate runner must allow this command (allowedPostUpgradeCommands / allowScripts).
+  postUpgradeTasks: {
+    commands: ["uv run scripts/sync_versions.py versions.yaml"],
+    fileFilters: ["versions.yaml"],
+    executionMode: "branch",
+  },
+}
