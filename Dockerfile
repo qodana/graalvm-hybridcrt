@@ -27,10 +27,10 @@ ARG MSVC_TOOLSET=""
 RUN $a = @('--quiet','--wait','--norestart','--nocache', `
       '--add','Microsoft.VisualStudio.Component.VC.Tools.x86.x64', `
       '--add','Microsoft.VisualStudio.Component.Windows11SDK.22621'); `
-    if ($env:MSVC_TOOLSET) { $m = ($env:MSVC_TOOLSET -split '\.')[0..1] -join '.'; $a += @('--add', "Microsoft.VisualStudio.Component.VC.$m.x86.x64") }; `
+    if ($env:MSVC_TOOLSET) { $m = ($env:MSVC_TOOLSET -split '\.')[0..1] -join '.'; $a += @('--add', ('Microsoft.VisualStudio.Component.VC.' + $m + '.x86.x64')) }; `
     Invoke-WebRequest https://aka.ms/vs/17/release/vs_buildtools.exe -OutFile C:\vs.exe; `
     $p = Start-Process C:\vs.exe -Wait -PassThru -ArgumentList $a; `
-    if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw "vs_buildtools exit $($p.ExitCode)" }; `
+    if ($p.ExitCode -ne 0 -and $p.ExitCode -ne 3010) { throw ('vs_buildtools exit ' + $p.ExitCode) }; `
     Remove-Item C:\vs.exe
 
 # mx @ pinned commit.
@@ -43,7 +43,7 @@ ARG LABSJDK_URL
 ARG LABSJDK_SHA256
 RUN Invoke-WebRequest $env:LABSJDK_URL -OutFile C:\labsjdk.tar.gz; `
     $h = (Get-FileHash C:\labsjdk.tar.gz -Algorithm SHA256).Hash; `
-    if ($h -ne $env:LABSJDK_SHA256.ToUpper()) { throw "labsjdk sha256 mismatch: $h != $env:LABSJDK_SHA256" }; `
+    if ($h -ne ($env:LABSJDK_SHA256).ToUpper()) { throw ('labsjdk sha256 mismatch: ' + $h + ' != ' + $env:LABSJDK_SHA256) }; `
     New-Item -ItemType Directory C:\jdks | Out-Null; tar -xf C:\labsjdk.tar.gz -C C:\jdks; Remove-Item C:\labsjdk.tar.gz; `
     $d = (Get-ChildItem C:\jdks -Directory | Select-Object -First 1).FullName; `
     [Environment]::SetEnvironmentVariable('JAVA_HOME', $d, 'Machine')
