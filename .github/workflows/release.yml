@@ -88,7 +88,6 @@ jobs:
           "msvc=$msvc" >> $env:GITHUB_OUTPUT
       - name: MANIFEST + publish
         shell: pwsh
-        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
           $m = @(
             "tag=$($env:VER_TAG)",
@@ -106,5 +105,6 @@ jobs:
           (Get-FileHash $asset -Algorithm SHA256).Hash | Out-File build/SHA256.txt -Encoding utf8
           gh release create "$env:VER_TAG" --title "$env:VER_TAG | MSVC $env:VER_MSVC" --notes-file MANIFEST.txt --latest $asset MANIFEST.txt build/SHA256.txt
         env:
+          GH_TOKEN: "${{ github.token }}"
           VER_TAG: "${{ steps.ver.outputs.tag }}"
           VER_MSVC: "${{ steps.ver.outputs.msvc }}"
