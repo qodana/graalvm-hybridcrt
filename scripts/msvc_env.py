@@ -63,14 +63,24 @@ def toolset_matches(pinned: str, cl_banner: str) -> bool:
 def vcvars_env(vcvars_bat: str) -> dict[str, str]:
     """Run the given vcvars batch file then 'set', returning the env dict.
 
-    Touches the OS (Windows only); not unit-tested.
+    Touches the OS (Windows only); not unit-tested. The command is passed as a
+    single string (not a list): on Windows a list invocation routes through
+    list2cmdline, which backslash-escapes the inner quotes around the .bat path
+    into `"\\"...\\" && set"` — cmd cannot parse that, so vcvars never runs. A
+    string command line reaches CreateProcess verbatim, so `cmd /c "<bat>" && set`
+    parses correctly even with spaces/parens in the path. On failure the captured
+    output is surfaced (vcvars errors otherwise vanish behind a bare exit code).
     """
     completed = subprocess.run(
-        ["cmd", "/c", f'"{vcvars_bat}" && set'],
+        f'cmd /c "{vcvars_bat}" && set',
         capture_output=True,
         text=True,
-        check=True,
     )
+    if completed.returncode != 0:
+        raise RuntimeError(
+            f"vcvars failed (exit {completed.returncode}) for {vcvars_bat}\n"
+            f"--- stdout ---\n{completed.stdout}\n--- stderr ---\n{completed.stderr}"
+        )
     return parse_set_output(completed.stdout)
 
 
