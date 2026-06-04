@@ -21,6 +21,11 @@ jobs:
         run: |
           irm https://astral.sh/uv/install.ps1 | iex
           "$env:USERPROFILE\.local\bin" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
+      - name: Ensure Docker daemon is running
+        shell: pwsh
+        run: |
+          docker version 2>$null
+          if ($LASTEXITCODE -ne 0) { Start-Service docker; docker version }
       - name: Read pins
         id: pins
         shell: pwsh
