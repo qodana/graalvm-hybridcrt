@@ -5,7 +5,7 @@ ARG BASE_DIGEST
 FROM mcr.microsoft.com/dotnet/framework/runtime@${BASE_DIGEST}
 SHELL ["powershell", "-NoLogo", "-ExecutionPolicy", "Bypass", "-Command", "$ErrorActionPreference='Stop'; $ProgressPreference='SilentlyContinue';"]
 
-# Long paths (registry now; git core.longpaths after git is installed) — spike gotcha 7.
+# Long paths (registry now; git core.longpaths after git is installed) — needed for deep mx build trees.
 RUN New-ItemProperty -Path 'HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem' -Name LongPathsEnabled -Value 1 -PropertyType DWORD -Force | Out-Null
 
 # Git via MinGit (Server Core has no winget).
