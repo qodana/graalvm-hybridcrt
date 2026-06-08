@@ -6,15 +6,15 @@
 """Build + verify a HybridCRT-patched GraalVM from the pins in versions.yaml, then package it.
 
 Runs on Windows — inside the builder container in CI, or directly on a Windows host that already
-has mx + a labsjdk + MSVC (e.g. the wingolem spike host, for pre-CI validation).
+has mx + a labsjdk + MSVC (a suitably provisioned Windows host, for pre-CI validation).
 
-Flow (matches the proven Phase 0 sequence):
+Flow (the validated build sequence):
   resolve vcvars -> validate installed toolset == msvc.toolset (if pinned) -> clone oracle/graal,
   checkout graal.sha, `git apply --check` then apply the HybridCRT patch -> `mx build` substratevm
   -> native-image a sample -> assert zero vc* imports (pefile) + runtime smoke -> package under
   a top-level graalvm/ dir with the CE license + patch bundled.
 
-Env knobs: VCVARS64 (override vcvars path), PLAN_A_SCRATCH (scratch dir, default C:\\scratch).
+Env knobs: VCVARS64 (override vcvars path), BUILD_SCRATCH (scratch dir, default C:\\scratch).
 NOTE: the graal clone strategy below is a CI-tunable (full vs partial vs shallow) — partial clone
 keeps the image/runner footprint down while preserving the history mx needs.
 """
@@ -58,7 +58,7 @@ def find_vcvars() -> str:
 
 def main() -> int:
     v = yaml.safe_load((ROOT / "versions.yaml").read_text())
-    scratch = pathlib.Path(os.environ.get("PLAN_A_SCRATCH", r"C:\scratch"))
+    scratch = pathlib.Path(os.environ.get("BUILD_SCRATCH", r"C:\scratch"))
     scratch.mkdir(parents=True, exist_ok=True)
 
     # 1) MSVC env + toolset validation

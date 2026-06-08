@@ -1,4 +1,4 @@
-From spike QD-14840: HybridCRT linker invocation for SubstrateVM on Windows.
+HybridCRT linker invocation for SubstrateVM on Windows (origin: QD-14840).
 
 Switches the cl.exe/link.exe invocation from /MD (dynamic CRT, pulls vcruntime140.dll) to /MT
 (static CRT, no DLL dependency on vcruntime), while keeping UCRT dynamic via the ucrt.lib import
@@ -13,12 +13,14 @@ directive was preventing the static CRT from being pulled in by mistake; with /M
 (it provides libvcruntime and libcpmt statically).
 
 The original code's comment "Must use /MD in order to link with JDK native libraries built that
-way" describes the JDK-side /MD constraint. Task 0.7 of the QD-14840 runbook empirically tests
-whether SubstrateVM-only HybridCRT is sufficient or whether the JDK also needs to be rebuilt
-with HybridCRT.
+way" describes the JDK-side /MD constraint. Empirically (QD-14840), patching SubstrateVM alone is
+sufficient: the JDK's /MD-built static libs link cleanly under /MT, so the JDK does not need to be
+rebuilt with HybridCRT.
 
 Target file: substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/image/CCLinkerInvocation.java
-Repo: oracle/graal, branch release/graal-vm/25.0, base commit dbf49c84 ("release GraalVM 25.0.3")
+Repo: oracle/graal, branch release/graal-vm/25.0. Applied with `git apply --recount` against the
+graal commit pinned in versions.yaml (graal.sha), so no fixed base commit is asserted; the
+CCLinkerInvocation.java patch site is stable across the 25.0.x line.
 
 diff --git a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/image/CCLinkerInvocation.java b/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/image/CCLinkerInvocation.java
 --- a/substratevm/src/com.oracle.svm.hosted/src/com/oracle/svm/hosted/image/CCLinkerInvocation.java
